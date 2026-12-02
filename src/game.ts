@@ -195,8 +195,8 @@ export class Game {
   }
 
   private resize(): void {
-    this.w = Math.max(320, window.innerWidth);
-    this.h = Math.max(320, window.innerHeight);
+    this.w = Math.max(320, this.canvas.clientWidth || window.innerWidth);
+    this.h = Math.max(320, this.canvas.clientHeight || window.innerHeight);
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.trunc(this.w * this.dpr);
     this.canvas.height = Math.trunc(this.h * this.dpr);
@@ -751,8 +751,12 @@ export class Game {
     this.confetti.draw(ctx);
 
     if (this.scene !== "no_camera" && this.scene !== "loading" && this.view) {
-      if (this.scene === "menu") {
-        drawLandmarks(ctx, this.view, this.currentHands);
+      if (this.scene === "menu" || this.scene === "tutorial" || this.scene === "settings") {
+        drawLandmarks(ctx, this.view, this.currentHands, 0.85);
+      } else if (this.scene === "play" || this.scene === "preview") {
+        drawLandmarks(ctx, this.view, this.currentHands, 0.5);
+      } else if (this.scene === "capture") {
+        drawLandmarks(ctx, this.view, this.currentHands, 1.0);
       }
       drawHandCursors(ctx, this.view, this.currentGestures);
       const leftOk = Boolean(this.currentHands.Left && this.currentHands.Left.visible);
@@ -884,9 +888,6 @@ export class Game {
 
   private drawCapture(ctx: CanvasRenderingContext2D): void {
     const st = this.capture.state;
-    if (this.view) {
-      drawLandmarks(ctx, this.view, this.currentHands);
-    }
     const hints: Record<string, string> = {
       idle: "Pinch thumb + index on BOTH hands to start",
       activating: "Keep pinching…",

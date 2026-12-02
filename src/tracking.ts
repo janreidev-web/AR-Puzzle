@@ -1,4 +1,4 @@
-/** Two-hand tracking via MediaPipe Tasks Vision, with EMA smoothing, loss grace, and CPU fallback. */
+/** Two-hand tracking via MediaPipe Tasks Vision, with proximity identity lock, adaptive EMA, and CPU fallback. */
 
 import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
 import { EMA_ALPHA, HAND_LOST_GRACE_S } from "./config";
@@ -10,19 +10,140 @@ const LOCAL_MODEL_PATH = "/models/hand_landmarker.task";
 const CDN_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-function emaPoints(prev: LandmarkMap, current: LandmarkMap, alpha: number): LandmarkMap {
+export interface RawDetectedHand {
+  /** Predicted label in mirrored viewer coordinates ("Left" or "Right"). */
+  label: HandLabel;
+  score: number;
+  landmarks: LandmarkMap;
+}
+
+function wristDist(a: LandmarkMap, b: LandmarkMap): number {
+  const wa = a[0] ?? a[9];
+  const wb = b[0] ?? b[9];
+  if (!wa || !wb) return Infinity;
+  return Math.hypot(wa[0] - wb[0], wa[1] - wb[1]);
+}
+
+/**
+ * Velocity-adaptive EMA: steady when still to suppress jitter, fast when moving to eliminate bone lag.
+ * Resets immediately if the hand jumped far (e.g. re-entry or reassignment).
+ */
+export function smoothLandmarks(
+  prev: LandmarkMap,
+  current: LandmarkMap,
+  baseAlpha = EMA_ALPHA
+): LandmarkMap {
+  if (wristDist(prev, current) > 0.25) {
+    return current;
+  }
   const out: LandmarkMap = {};
   for (const key of Object.keys(current)) {
     const idx = Number(key);
     const [x, y] = current[idx];
     if (prev[idx] !== undefined) {
       const [px, py] = prev[idx];
+      const delta = Math.hypot(x - px, y - py);
+      // Ramp alpha from baseAlpha (when still) up to 0.90 (fast motion).
+      const speedFactor = Math.min(1, delta / 0.035);
+      const alpha = Math.max(baseAlpha, 0.45 + speedFactor * 0.45);
       out[idx] = [px + (x - px) * alpha, py + (y - py) * alpha];
     } else {
       out[idx] = [x, y];
     }
   }
   return out;
+}
+
+/**
+ * Assign detections stably to "Left"/"Right" using spatial proximity to prior hands
+ * (preventing handedness classifier flickers from swapping left/right bones across the screen).
+ */
+export function mergeTrackedHands(
+  prevState: Partial<Record<HandLabel, TrackedHand>>,
+  detections: RawDetectedHand[],
+  dt: number
+): Partial<Record<HandLabel, TrackedHand>> {
+  const assigned: Partial<Record<HandLabel, RawDetectedHand>> = {};
+  const remaining = [...detections];
+
+  // 1. Lock onto previously tracked hands by wrist proximity when reasonably close.
+  const pairs: { label: HandLabel; detIdx: number; dist: number }[] = [];
+  for (const label of ["Left", "Right"] as const) {
+    const prev = prevState[label];
+    if (!prev) continue;
+    for (let i = 0; i < remaining.length; i++) {
+      const d = wristDist(prev.landmarks, remaining[i].landmarks);
+      if (d < 0.25) {
+        pairs.push({ label, detIdx: i, dist: d });
+      }
+    }
+  }
+  pairs.sort((a, b) => a.dist - b.dist);
+
+  const usedDet = new Set<number>();
+  for (const p of pairs) {
+    if (assigned[p.label] || usedDet.has(p.detIdx)) continue;
+    assigned[p.label] = remaining[p.detIdx];
+    usedDet.add(p.detIdx);
+  }
+
+  // 2. Assign any remaining new detections using predicted label (or x-position if two hands collide on label).
+  const leftovers = remaining.filter((_, i) => !usedDet.has(i));
+  if (leftovers.length === 2 && !assigned.Left && !assigned.Right) {
+    if (leftovers[0].label !== leftovers[1].label) {
+      assigned[leftovers[0].label] = leftovers[0];
+      assigned[leftovers[1].label] = leftovers[1];
+    } else {
+      const sorted = [...leftovers].sort(
+        (a, b) => (a.landmarks[0]?.[0] ?? 0.5) - (b.landmarks[0]?.[0] ?? 0.5)
+      );
+      assigned.Left = sorted[0];
+      assigned.Right = sorted[1];
+    }
+  } else {
+    for (const det of leftovers) {
+      let label = det.label;
+      if (assigned[label]) {
+        label = label === "Right" ? "Left" : "Right";
+      }
+      if (!assigned[label]) {
+        assigned[label] = det;
+      }
+    }
+  }
+
+  // 3. Smooth visible detections and apply brief loss grace for missing hands.
+  const merged: Partial<Record<HandLabel, TrackedHand>> = {};
+  for (const label of ["Left", "Right"] as const) {
+    const cur = assigned[label];
+    if (cur) {
+      const prev = prevState[label];
+      const pts = prev ? smoothLandmarks(prev.landmarks, cur.landmarks) : cur.landmarks;
+      merged[label] = {
+        label,
+        landmarks: pts,
+        score: cur.score,
+        lostFor: 0,
+        visible: true,
+      };
+    } else {
+      const old = prevState[label];
+      if (old) {
+        const lost = old.lostFor + dt;
+        if (lost < HAND_LOST_GRACE_S) {
+          merged[label] = {
+            label,
+            landmarks: old.landmarks,
+            score: old.score * 0.85,
+            lostFor: lost,
+            visible: false,
+          };
+        }
+      }
+    }
+  }
+
+  return merged;
 }
 
 async function createLandmarkerInstance(
@@ -35,9 +156,9 @@ async function createLandmarkerInstance(
     baseOptions: { modelAssetPath, delegate },
     runningMode: "VIDEO",
     numHands: 2,
-    minHandDetectionConfidence: 0.5,
-    minHandPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    minHandDetectionConfidence: 0.45,
+    minHandPresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
   });
 }
 
@@ -150,8 +271,7 @@ export class HandTracker {
       return this.handsState;
     }
 
-    const seen: Partial<Record<HandLabel, TrackedHand>> = {};
-
+    const detections: RawDetectedHand[] = [];
     if (result.landmarks && result.landmarks.length > 0) {
       for (let i = 0; i < result.landmarks.length; i++) {
         const landmarks = result.landmarks[i];
@@ -168,52 +288,16 @@ export class HandTracker {
           score = Number(cat.score ?? 1.0);
         }
 
-        let pts: LandmarkMap = {};
+        const pts: LandmarkMap = {};
         for (let j = 0; j < landmarks.length; j++) {
           pts[j] = [landmarks[j].x, landmarks[j].y];
         }
-
-        if (seen[label] !== undefined) {
-          label = label === "Right" ? "Left" : "Right";
-        }
-        const prev = this.handsState[label];
-        if (prev) {
-          pts = emaPoints(prev.landmarks, pts, EMA_ALPHA);
-        }
-        seen[label] = {
-          label,
-          landmarks: pts,
-          score,
-          lostFor: 0,
-          visible: true,
-        };
+        detections.push({ label, score, landmarks: pts });
       }
     }
 
-    const merged: Partial<Record<HandLabel, TrackedHand>> = {};
-    for (const label of ["Left", "Right"] as const) {
-      const cur = seen[label];
-      if (cur) {
-        merged[label] = cur;
-      } else {
-        const old = this.handsState[label];
-        if (old) {
-          const lost = old.lostFor + dt;
-          if (lost < HAND_LOST_GRACE_S) {
-            merged[label] = {
-              label,
-              landmarks: old.landmarks,
-              score: old.score * 0.85,
-              lostFor: lost,
-              visible: false,
-            };
-          }
-        }
-      }
-    }
-
-    this.handsState = merged;
-    return merged;
+    this.handsState = mergeTrackedHands(this.handsState, detections, dt);
+    return this.handsState;
   }
 
   bothVisible(): boolean {

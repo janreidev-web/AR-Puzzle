@@ -1,7 +1,7 @@
 /** Child-friendly Canvas 2D drawing helpers, buttons, HUD, and overlays. */
 
 import { ViewMap } from "./camera";
-import { INK, LAVENDER, MINT, PEACH, PINK, SKY, SUN, WHITE } from "./config";
+import { INK, LAVENDER, MINT, NAVY, PEACH, PINK, SKY, SUN, WHITE } from "./config";
 import { HandGestures, HandLabel, TrackedHand } from "./gestures";
 import { Puzzle } from "./puzzle";
 
@@ -209,11 +209,12 @@ const HAND_PAIRS: [number, number][] = [
 export function drawLandmarks(
   ctx: CanvasRenderingContext2D,
   view: ViewMap,
-  hands: Partial<Record<HandLabel, TrackedHand>>
+  hands: Partial<Record<HandLabel, TrackedHand>>,
+  alpha = 1
 ): void {
   for (const label of ["Left", "Right"] as const) {
     const hand = hands[label];
-    if (!hand) continue;
+    if (!hand || !hand.visible) continue;
     const pts: Record<number, [number, number]> = {};
     for (const key of Object.keys(hand.landmarks)) {
       const idx = Number(key);
@@ -223,9 +224,13 @@ export function drawLandmarks(
     const color = hand.label === "Left" ? PINK : SKY;
 
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.globalAlpha = alpha;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Outer dark outline so hand bones stay crisp on bright backgrounds
+    ctx.strokeStyle = NAVY;
+    ctx.lineWidth = 6;
     for (const [a, b] of HAND_PAIRS) {
       if (pts[a] && pts[b]) {
         ctx.beginPath();
@@ -234,10 +239,32 @@ export function drawLandmarks(
         ctx.stroke();
       }
     }
-    ctx.fillStyle = WHITE;
-    for (const p of Object.values(pts)) {
+
+    // Inner bright color bone lines
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.5;
+    for (const [a, b] of HAND_PAIRS) {
+      if (pts[a] && pts[b]) {
+        ctx.beginPath();
+        ctx.moveTo(pts[a][0], pts[a][1]);
+        ctx.lineTo(pts[b][0], pts[b][1]);
+        ctx.stroke();
+      }
+    }
+
+    // Joint dots + slightly larger thumb/index tip dots
+    for (const key of Object.keys(pts)) {
+      const idx = Number(key);
+      const p = pts[idx];
+      const isTip = idx === 4 || idx === 8;
+      ctx.fillStyle = NAVY;
       ctx.beginPath();
-      ctx.arc(p[0], p[1], 4, 0, Math.PI * 2);
+      ctx.arc(p[0], p[1], isTip ? 7 : 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isTip ? color : WHITE;
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], isTip ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

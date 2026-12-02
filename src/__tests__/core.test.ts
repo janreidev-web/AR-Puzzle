@@ -14,6 +14,7 @@ import {
 import { PuzzleInteraction } from "../interaction";
 import { Puzzle, createPuzzle, puzzleComplete, puzzleTotal } from "../puzzle";
 import { loadScores, loadSettings, recordResult, saveSettings } from "../storage";
+import { mergeTrackedHands, smoothLandmarks } from "../tracking";
 import { formatTime, hitButton } from "../ui";
 
 function makeLHand(label: HandLabel, cx: number, cy: number, pinchDist = 0.12): TrackedHand {
@@ -454,5 +455,49 @@ describe("Storage and UI helpers", () => {
     }
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Hand tracking stability", () => {
+  it("keeps left/right hand identity locked by proximity when MediaPipe handedness flickers", () => {
+    const leftPts = makeLHand("Left", 0.2, 0.5).landmarks;
+    const rightPts = makeLHand("Right", 0.8, 0.5).landmarks;
+
+    // Frame 1: normal labels
+    const s1 = mergeTrackedHands(
+      {},
+      [
+        { label: "Left", score: 0.95, landmarks: leftPts },
+        { label: "Right", score: 0.95, landmarks: rightPts },
+      ],
+      0.033
+    );
+    expect(s1.Left?.landmarks[0][0]).toBeCloseTo(0.2, 2);
+    expect(s1.Right?.landmarks[0][0]).toBeCloseTo(0.8, 2);
+
+    // Frame 2: MediaPipe accidentally flips both labels to "Right" while hands moved slightly
+    const leftMoved = makeLHand("Left", 0.22, 0.5).landmarks;
+    const rightMoved = makeLHand("Right", 0.78, 0.5).landmarks;
+    const s2 = mergeTrackedHands(
+      s1,
+      [
+        { label: "Right", score: 0.6, landmarks: leftMoved },
+        { label: "Right", score: 0.9, landmarks: rightMoved },
+      ],
+      0.033
+    );
+    expect(s2.Left?.landmarks[0][0]).toBeLessThan(0.3);
+    expect(s2.Right?.landmarks[0][0]).toBeGreaterThan(0.7);
+  });
+
+  it("snaps immediately on large jumps and adapts smoothing speed for fast hand motion", () => {
+    const prev = makeLHand("Left", 0.2, 0.5).landmarks;
+    const fastMove = makeLHand("Left", 0.3, 0.5).landmarks; // +0.10 wrist delta (smooths aggressively)
+    const smoothed = smoothLandmarks(prev, fastMove);
+    expect(smoothed[0][0]).toBeGreaterThan(0.28);
+
+    const jumped = makeLHand("Left", 0.7, 0.5).landmarks; // +0.50 jump (resets instead of dragging)
+    const snapped = smoothLandmarks(prev, jumped);
+    expect(snapped[0][0]).toBe(0.7);
   });
 });
