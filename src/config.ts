@@ -67,7 +67,7 @@ export const FINGER_EXTEND_RATIO = 1.12;
 export const FINGER_CURL_RATIO = 0.95;
 
 // Timing
-export const ACTIVATION_HOLD_S = 0.45;
+export const ACTIVATION_HOLD_S = 0.35;
 export const SNAP_HOLD_S = 0.35;
 export const BUTTON_HOLD_S = 0.40;
 export const COUNTDOWN_S = 3.0;

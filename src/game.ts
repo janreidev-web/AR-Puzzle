@@ -4,8 +4,10 @@ import { AudioEngine } from "./audio";
 import { Camera, ViewMap } from "./camera";
 import { CaptureController } from "./capture";
 import {
+  ACTIVATION_HOLD_S,
   BUTTON_HOLD_S,
   CREAM,
+  DIFFICULTIES,
   DIFFICULTY_ORDER,
   ENCOURAGEMENTS,
   EXPECTED_SECONDS,
@@ -17,6 +19,7 @@ import {
   PEACH,
   PINK,
   SKY,
+  SNAP_HOLD_S,
   SUN,
   Settings,
   WHITE,
@@ -369,6 +372,9 @@ export class Game {
       if (prevPhase !== "activating" && st.phase === "activating") {
         this.audio.play("pinch");
       }
+      if (prevPhase !== "opening" && st.phase === "opening") {
+        this.audio.play("pop");
+      }
       if (prevPhase !== "adjusting" && st.phase === "adjusting") {
         this.audio.play("activate");
       }
@@ -603,15 +609,15 @@ export class Game {
     if (this.scene === "menu") {
       const bw = Math.min(360, w - 48);
       const cx = Math.trunc(w / 2 - bw / 2);
-      const y = Math.max(252, Math.min(Math.trunc(h * 0.42), h - 385));
+      const y = Math.max(256, Math.min(Math.trunc(h * 0.40), h - 384));
       buttons.push(
-        { id: "play", label: "Play", rect: { x: cx, y, w: bw, h: 78 }, color: MINT, hold: 0, hover: false },
-        { id: "tutorial", label: "Tutorial", rect: { x: cx, y: y + 92, w: bw, h: 70 }, color: SKY, hold: 0, hover: false },
-        { id: "settings", label: "Settings", rect: { x: cx, y: y + 174, w: bw, h: 70 }, color: LAVENDER, hold: 0, hover: false },
+        { id: "play", label: "Play", rect: { x: cx, y, w: bw, h: 74 }, color: MINT, hold: 0, hover: false },
+        { id: "tutorial", label: "Tutorial", rect: { x: cx, y: y + 88, w: bw, h: 66 }, color: SKY, hold: 0, hover: false },
+        { id: "settings", label: "Settings", rect: { x: cx, y: y + 166, w: bw, h: 66 }, color: LAVENDER, hold: 0, hover: false },
         {
           id: "fullscreen",
           label: this.settings.fullscreen ? "Exit Fullscreen" : "Fullscreen",
-          rect: { x: cx, y: y + 256, w: bw, h: 64 },
+          rect: { x: cx, y: y + 244, w: bw, h: 62 },
           color: PINK,
           hold: 0,
           hover: false,
@@ -619,11 +625,11 @@ export class Game {
       );
     } else if (this.scene === "tutorial") {
       buttons.push(
-        { id: "tut_back", label: "Back", rect: { x: Math.min(80, Math.trunc(w * 0.06)), y: h - 110, w: 200, h: 64 }, color: PINK, hold: 0, hover: false },
-        { id: "tut_next", label: this.tutorialStep === 4 ? "Done" : "Next", rect: { x: w - Math.min(80, Math.trunc(w * 0.06)) - 200, y: h - 110, w: 200, h: 64 }, color: MINT, hold: 0, hover: false }
+        { id: "tut_back", label: "Back", rect: { x: Math.min(80, Math.trunc(w * 0.06)), y: h - 104, w: 200, h: 64 }, color: PINK, hold: 0, hover: false },
+        { id: "tut_next", label: this.tutorialStep === 4 ? "Done" : "Next", rect: { x: w - Math.min(80, Math.trunc(w * 0.06)) - 200, y: h - 104, w: 200, h: 64 }, color: MINT, hold: 0, hover: false }
       );
     } else if (this.scene === "settings") {
-      buttons.push({ id: "menu", label: "Back", rect: { x: Math.min(80, Math.trunc(w * 0.06)), y: h - 110, w: 200, h: 64 }, color: PINK, hold: 0, hover: false });
+      buttons.push({ id: "menu", label: "Back", rect: { x: Math.min(80, Math.trunc(w * 0.06)), y: h - 98, w: 190, h: 60 }, color: PINK, hold: 0, hover: false });
       const totalRowW = Math.min(840, w - 40);
       const gap = 12;
       const chipW = Math.trunc((totalRowW - gap * 4) / 5);
@@ -634,7 +640,7 @@ export class Game {
         buttons.push({
           id: `diff_${name}`,
           label: name,
-          rect: { x: x0 + i * (chipW + gap), y: 210, w: chipW, h: 58 },
+          rect: { x: x0 + i * (chipW + gap), y: 158, w: chipW, h: 54 },
           color: col,
           hold: 0,
           hover: false,
@@ -642,12 +648,12 @@ export class Game {
       }
       const toggleW = Math.min(520, w - 48);
       const tx = Math.trunc(w / 2 - toggleW / 2);
-      const y = 320;
+      const y = 240;
       buttons.push(
-        { id: "toggle_ref", label: `Hint picture: ${this.settings.show_reference ? "On" : "Off"}`, rect: { x: tx, y, w: toggleW, h: 60 }, color: PEACH, hold: 0, hover: false },
-        { id: "toggle_snap", label: `Auto-snap: ${this.settings.auto_snap ? "On" : "Off"}`, rect: { x: tx, y: y + 78, w: toggleW, h: 60 }, color: PEACH, hold: 0, hover: false },
-        { id: "toggle_timed", label: `Timed challenge: ${this.settings.timed_challenge ? "On" : "Off"}`, rect: { x: tx, y: y + 156, w: toggleW, h: 60 }, color: PEACH, hold: 0, hover: false },
-        { id: "toggle_sound", label: `Sound: ${this.settings.sound_enabled ? "On" : "Off"}`, rect: { x: tx, y: y + 234, w: toggleW, h: 60 }, color: PEACH, hold: 0, hover: false }
+        { id: "toggle_ref", label: `Hint picture: ${this.settings.show_reference ? "On" : "Off"}`, rect: { x: tx, y, w: toggleW, h: 56 }, color: PEACH, hold: 0, hover: false },
+        { id: "toggle_snap", label: `Auto-snap: ${this.settings.auto_snap ? "On" : "Off"}`, rect: { x: tx, y: y + 68, w: toggleW, h: 56 }, color: PEACH, hold: 0, hover: false },
+        { id: "toggle_timed", label: `Timed challenge: ${this.settings.timed_challenge ? "On" : "Off"}`, rect: { x: tx, y: y + 136, w: toggleW, h: 56 }, color: PEACH, hold: 0, hover: false },
+        { id: "toggle_sound", label: `Sound: ${this.settings.sound_enabled ? "On" : "Off"}`, rect: { x: tx, y: y + 204, w: toggleW, h: 56 }, color: PEACH, hold: 0, hover: false }
       );
     } else if (this.scene === "preview") {
       const gap = Math.min(60, Math.max(20, Math.trunc(w * 0.04)));
@@ -655,17 +661,17 @@ export class Game {
       const rightW = Math.min(280, Math.trunc((w - 64 - gap) * 0.54));
       const startX = Math.trunc((w - (leftW + gap + rightW)) / 2);
       buttons.push(
-        { id: "retake", label: "Retake", rect: { x: startX, y: h - 130, w: leftW, h: 72 }, color: PINK, hold: 0, hover: false },
-        { id: "confirm", label: "Let's Puzzle!", rect: { x: startX + leftW + gap, y: h - 130, w: rightW, h: 72 }, color: MINT, hold: 0, hover: false }
+        { id: "retake", label: "Retake", rect: { x: startX, y: h - 116, w: leftW, h: 68 }, color: PINK, hold: 0, hover: false },
+        { id: "confirm", label: "Let's Puzzle!", rect: { x: startX + leftW + gap, y: h - 116, w: rightW, h: 68 }, color: MINT, hold: 0, hover: false }
       );
     } else if (this.scene === "complete") {
       const gap = Math.min(30, Math.max(12, Math.trunc(w * 0.02)));
       const bw = Math.min(230, Math.trunc((w - 48 - gap * 2) / 3));
       const startX = Math.trunc((w - (bw * 3 + gap * 2)) / 2);
       buttons.push(
-        { id: "new", label: "New photo", rect: { x: startX, y: h - 130, w: bw, h: 70 }, color: SKY, hold: 0, hover: false },
-        { id: "replay", label: "Play again", rect: { x: startX + bw + gap, y: h - 130, w: bw, h: 70 }, color: MINT, hold: 0, hover: false },
-        { id: "menu", label: "Menu", rect: { x: startX + (bw + gap) * 2, y: h - 130, w: bw, h: 70 }, color: LAVENDER, hold: 0, hover: false }
+        { id: "new", label: "New photo", rect: { x: startX, y: h - 108, w: bw, h: 66 }, color: SKY, hold: 0, hover: false },
+        { id: "replay", label: "Play again", rect: { x: startX + bw + gap, y: h - 108, w: bw, h: 66 }, color: MINT, hold: 0, hover: false },
+        { id: "menu", label: "Menu", rect: { x: startX + (bw + gap) * 2, y: h - 108, w: bw, h: 66 }, color: LAVENDER, hold: 0, hover: false }
       );
     } else if (this.scene === "play") {
       buttons.push({ id: "menu", label: "Menu", rect: { x: 24, y: 20, w: 140, h: 52 }, color: PINK, hold: 0, hover: false });
@@ -762,7 +768,8 @@ export class Game {
           this.w,
           leftOk,
           rightOk,
-          this.scene === "play" ? 86 : this.scene === "menu" ? 12 : 24
+          this.scene === "play" ? 84 : this.scene === "menu" ? 14 : 20,
+          this.scene === "play"
         );
       }
     }
@@ -777,8 +784,8 @@ export class Game {
       drawButton(ctx, b);
     }
 
-    if (this.scene === "play") {
-      drawText(ctx, "small", "Esc menu  ·  F11 fullscreen", [Math.max(20, this.w - 280), this.h - 28], WHITE);
+    if (this.scene === "play" && this.w >= 980) {
+      drawText(ctx, "small", "Esc menu  ·  F11 fullscreen", [this.w - 280, this.h - 28], WHITE);
     }
   }
 
@@ -786,46 +793,59 @@ export class Game {
     const bw = Math.min(760, this.w - 48);
     const banner: RectBox = {
       x: Math.trunc(this.w / 2 - bw / 2),
-      y: 70,
+      y: 74,
       w: bw,
-      h: 170,
+      h: 162,
     };
     shadowRect(ctx, banner, 32);
     roundRect(ctx, banner, CREAM, 32);
-    drawText(ctx, "title", "HandSnap", [banner.x + banner.w / 2, banner.y + 58], INK, true);
+    drawText(ctx, "title", "HandSnap", [banner.x + banner.w / 2, banner.y + 56], INK, true);
     drawText(
       ctx,
       "body",
       "Make puzzles with your hands — pinch or click to start!",
-      [banner.x + banner.w / 2, banner.y + 118],
+      [banner.x + banner.w / 2, banner.y + 114],
       INK,
       true
     );
     const done = Number(this.scores.puzzles_completed || 0);
-    drawText(ctx, "small", `Puzzles finished: ${done}`, [this.w / 2, this.h - 40], WHITE, true);
+    drawText(ctx, "small", `Puzzles finished: ${done}`, [this.w / 2, this.h - 38], WHITE, true);
   }
 
   private drawTutorial(ctx: CanvasRenderingContext2D): void {
     const steps: [string, string][] = [
       ["Show both hands", "Hold your hands in front of the camera. Pink and blue dots mean we can see you!"],
-      ["Wake the frame", "Pinch thumb and pointer on BOTH hands until the frame wakes up."],
-      ["Make an L", "Make an L with each hand. Move them to grow, shrink, or slide the picture box."],
-      ["Snap!", "Pinch both hands together to take the photo. Stay still for 3-2-1."],
-      ["Build the puzzle", "Point to hover, pinch to grab, move, then open your fingers to drop. Pieces snap in when they are close!"],
+      ["Pinch both hands", "Pinch thumb and index on BOTH hands, then open your fingers to show the camera frame."],
+      ["Adjust by distance", "Move your hands closer or farther to resize the frame, or move together to reposition it."],
+      ["Pinch again to snap", "Pinch both hands together to lock the frame and start the 3-2-1 countdown."],
+      ["Build the puzzle", "Hover a piece for 2 seconds (or pinch) to grab it, then move it onto its matching square!"],
     ];
     const [title, body] = steps[this.tutorialStep];
     const cw = Math.min(840, this.w - 48);
     const card: RectBox = {
       x: Math.trunc(this.w / 2 - cw / 2),
-      y: 80,
+      y: 72,
       w: cw,
-      h: 360,
+      h: Math.min(390, this.h - 210),
     };
     shadowRect(ctx, card, 28);
     roundRect(ctx, card, CREAM, 28);
-    drawText(ctx, "h", `Step ${this.tutorialStep + 1} of 5`, [card.x + card.w / 2, card.y + 40], INK, true);
-    drawText(ctx, "title", title, [card.x + card.w / 2, card.y + 130], INK, true);
-    this.drawWrapped(ctx, body, card.x + card.w / 2, card.y + 230, cw - 120);
+    drawText(ctx, "h", `Step ${this.tutorialStep + 1} of 5`, [card.x + card.w / 2, card.y + 44], INK, true);
+    drawText(ctx, "title", title, [card.x + card.w / 2, card.y + 124], INK, true);
+    this.drawWrapped(ctx, body, card.x + card.w / 2, card.y + 216, cw - 110);
+
+    // Step indicator dots
+    const dotGap = 24;
+    const dotStart = card.x + card.w / 2 - ((steps.length - 1) * dotGap) / 2;
+    const dotY = card.y + card.h - 34;
+    for (let i = 0; i < steps.length; i++) {
+      ctx.save();
+      ctx.fillStyle = i === this.tutorialStep ? PEACH : LAVENDER;
+      ctx.beginPath();
+      ctx.arc(dotStart + i * dotGap, dotY, i === this.tutorialStep ? 7 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   private drawWrapped(
@@ -858,8 +878,8 @@ export class Game {
   }
 
   private drawSettings(ctx: CanvasRenderingContext2D): void {
-    drawText(ctx, "title", "Settings", [this.w / 2, 90], WHITE, true);
-    drawText(ctx, "body", "Pinch or click a button to change it", [this.w / 2, 150], CREAM, true);
+    drawText(ctx, "title", "Settings", [this.w / 2, 56], WHITE, true);
+    drawText(ctx, "body", "Pinch or click a button to change it", [this.w / 2, 108], CREAM, true);
   }
 
   private drawCapture(ctx: CanvasRenderingContext2D): void {
@@ -868,32 +888,44 @@ export class Game {
       drawLandmarks(ctx, this.view, this.currentHands);
     }
     const hints: Record<string, string> = {
-      idle: "Show both hands, then pinch with both to start",
-      activating: "Keep pinching… waking the frame",
-      adjusting: "Make L shapes to frame. Pinch both hands to snap!",
+      idle: "Pinch thumb + index on BOTH hands to start",
+      activating: "Keep pinching…",
+      opening: "Now open both hands to show the frame!",
+      adjusting: "Move hands apart/closer to resize · Pinch both to snap!",
       countdown: "Hold still…",
       flash: "Snap!",
       preview: "",
     };
     const hint = hints[st.phase] ?? "";
-    const barW = Math.min(720, this.w - 48);
+    const barW = Math.min(780, this.w - 48);
     const bar: RectBox = {
       x: Math.trunc(this.w / 2 - barW / 2),
-      y: this.h - 92,
+      y: this.h - 90,
       w: barW,
       h: 58,
     };
-    roundRect(ctx, bar, CREAM, 20, 0, 230 / 255);
+    roundRect(ctx, bar, CREAM, 20, 0, 235 / 255);
     drawText(ctx, "body", hint, [bar.x + bar.w / 2, bar.y + bar.h / 2], INK, true);
 
     if (st.phase === "activating") {
-      const frac = Math.min(1.0, st.hold / 0.45);
+      const frac = Math.min(1.0, st.hold / ACTIVATION_HOLD_S);
       ctx.save();
       ctx.strokeStyle = MINT;
       ctx.lineWidth = 8;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(this.w / 2, 130, 40, 0, frac * Math.PI * 2);
+      ctx.arc(this.w / 2, 140, 40, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (st.phase === "opening") {
+      const pulse = 36 + Math.sin(this.t * 6) * 4;
+      ctx.save();
+      ctx.strokeStyle = SUN;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(this.w / 2, 140, pulse, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -904,6 +936,17 @@ export class Game {
     ) {
       const [rx, ry, rw, rh] = st.rect;
       drawViewfinder(ctx, this.w, this.h, { x: rx, y: ry, w: rw, h: rh }, this.t * 3);
+      if (st.phase === "adjusting" && st.hold > 0) {
+        const frac = Math.min(1.0, st.hold / SNAP_HOLD_S);
+        ctx.save();
+        ctx.strokeStyle = SUN;
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(rx + rw / 2, ry + rh / 2, 42, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     if (st.phase === "countdown") {
@@ -976,12 +1019,13 @@ export class Game {
   }
 
   private drawComplete(ctx: CanvasRenderingContext2D): void {
-    const cw = Math.min(760, this.w - 48);
+    const cw = Math.min(780, this.w - 48);
+    const ch = Math.min(480, Math.max(360, this.h - 196));
     const card: RectBox = {
       x: Math.trunc(this.w / 2 - cw / 2),
-      y: 70,
+      y: 44,
       w: cw,
-      h: 430,
+      h: ch,
     };
     shadowRect(ctx, card, 30);
     roundRect(ctx, card, CREAM, 30);
@@ -989,25 +1033,83 @@ export class Game {
     if (!res) return;
 
     const cx = card.x + card.w / 2;
-    drawText(ctx, "title", res.message, [cx, card.y + 50], INK, true);
+    drawText(ctx, "title", res.message, [cx, card.y + 46], INK, true);
     const starStr = "★".repeat(res.stars) + "☆".repeat(3 - res.stars);
-    drawText(ctx, "huge", starStr, [cx, card.y + 150], SUN, true);
-    drawText(ctx, "h", `Time  ${formatTime(res.time)}`, [cx, card.y + 240], INK, true);
+    drawText(ctx, "huge", starStr, [cx, card.y + 114], SUN, true);
+
     const acc = (res.accuracy * 100).toFixed(0);
-    drawText(ctx, "body", `Accuracy  ${acc}%   ·   Misses  ${res.incorrect}`, [cx, card.y + 300], INK, true);
+    const [rows, cols] = DIFFICULTIES[this.settings.difficulty] ?? [4, 4];
     let bestTxt =
       res.best !== undefined
-        ? `Best  ${formatTime(res.best)}`
+        ? `Best: ${formatTime(res.best)}`
         : "First puzzle at this level!";
     if (res.isBest) {
       bestTxt = "New personal best!";
     }
-    drawText(ctx, "body", bestTxt, [cx, card.y + 350], INK, true);
 
-    if (this.puzzle) {
-      const tw = 160;
-      const th = Math.trunc((160 * this.puzzle.boardH) / Math.max(1, this.puzzle.boardW));
-      ctx.drawImage(this.puzzle.source, cx - tw / 2, card.y + card.h - 40 - th / 2, tw, th);
+    const contentTop = card.y + 174;
+    const contentH = card.h - 198;
+
+    if (this.puzzle && card.w >= 560) {
+      // Two-column layout: framed photo on the left, non-overlapping stats & best badge on the right.
+      const leftPad = 36;
+      const thumbBoxW = Math.trunc(card.w * 0.40);
+      const maxTw = thumbBoxW - 24;
+      const maxTh = Math.max(100, contentH - 24);
+      const scale = Math.min(maxTw / this.puzzle.boardW, maxTh / this.puzzle.boardH);
+      const tw = Math.trunc(this.puzzle.boardW * scale);
+      const th = Math.trunc(this.puzzle.boardH * scale);
+      const tx = card.x + leftPad + Math.trunc((thumbBoxW - tw) / 2);
+      const ty = contentTop + Math.trunc((contentH - th) / 2);
+
+      const photoFrame: RectBox = { x: tx - 10, y: ty - 10, w: tw + 20, h: th + 20 };
+      shadowRect(ctx, photoFrame, 14);
+      roundRect(ctx, photoFrame, WHITE, 14);
+      ctx.drawImage(this.puzzle.source, tx, ty, tw, th);
+
+      const rightX = card.x + leftPad + thumbBoxW + Math.trunc((card.w - leftPad - thumbBoxW - 24) / 2);
+      const midY = contentTop + Math.trunc(contentH / 2);
+
+      drawText(ctx, "h", `Time  ${formatTime(res.time)}`, [rightX, midY - 68], INK, true);
+      drawText(
+        ctx,
+        "body",
+        `Accuracy ${acc}% · Misses ${res.incorrect}`,
+        [rightX, midY - 22],
+        INK,
+        true
+      );
+      drawText(
+        ctx,
+        "small",
+        `${this.settings.difficulty} (${rows}×${cols})`,
+        [rightX, midY + 18],
+        INK,
+        true
+      );
+
+      const badgeW = Math.min(280, Math.trunc(card.w * 0.44));
+      const badge: RectBox = {
+        x: Math.trunc(rightX - badgeW / 2),
+        y: midY + 46,
+        w: badgeW,
+        h: 44,
+      };
+      roundRect(ctx, badge, res.isBest ? SUN : MINT, 22);
+      drawText(ctx, "small", bestTxt, [rightX, badge.y + badge.h / 2], INK, true);
+    } else {
+      // Compact stacked layout for narrow screens (no thumbnail overlap).
+      drawText(ctx, "h", `Time  ${formatTime(res.time)}`, [cx, contentTop + 26], INK, true);
+      drawText(ctx, "body", `Accuracy ${acc}% · Misses ${res.incorrect}`, [cx, contentTop + 74], INK, true);
+      const badgeW = Math.min(300, card.w - 48);
+      const badge: RectBox = {
+        x: Math.trunc(cx - badgeW / 2),
+        y: contentTop + 114,
+        w: badgeW,
+        h: 44,
+      };
+      roundRect(ctx, badge, res.isBest ? SUN : MINT, 22);
+      drawText(ctx, "small", bestTxt, [cx, badge.y + badge.h / 2], INK, true);
     }
   }
 }

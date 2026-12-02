@@ -307,18 +307,21 @@ export function drawStatusPills(
   dispW: number,
   leftOk: boolean,
   rightOk: boolean,
-  y = 24
+  y = 24,
+  compact = false
 ): void {
-  const pillW = Math.min(236, Math.max(140, Math.trunc((dispW - 80) / 2)));
-  const gap = 28;
+  const maxTotal = Math.min(500, dispW - 360);
+  const pillW = Math.min(236, Math.max(120, Math.trunc((Math.max(260, maxTotal) - 24) / 2)));
+  const pillH = compact ? 38 : 46;
+  const gap = compact ? 18 : 24;
   const startX = Math.trunc(dispW / 2 - pillW - gap / 2);
   const pills: [string, boolean, string, number][] = [
     ["Left hand", leftOk, PINK, startX],
     ["Right hand", rightOk, SKY, startX + pillW + gap],
   ];
   for (const [label, ok, color, x] of pills) {
-    const rect: RectBox = { x, y, w: pillW, h: 48 };
-    roundRect(ctx, rect, ok ? color : "#B4B4BE", 24);
+    const rect: RectBox = { x, y, w: pillW, h: pillH };
+    roundRect(ctx, rect, ok ? color : "#B4B4BE", pillH / 2);
     const mark = ok ? "✓" : "○";
     drawText(
       ctx,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ViewMap } from "../camera";
-import { CaptureController, clampRect } from "../capture";
+import { CaptureController, clampRect, frameRectFromHands } from "../capture";
 import { ACTIVATION_HOLD_S, COUNTDOWN_S, FLASH_S, SNAP_HOLD_S } from "../config";
 import {
   GestureEngine,
@@ -121,32 +121,40 @@ describe("GestureEngine", () => {
 });
 
 describe("CaptureController", () => {
-  it("walks through activating -> adjusting -> countdown -> flash -> preview", () => {
+  it("walks through activating -> opening -> adjusting -> countdown -> flash -> preview", () => {
     const ctrl = new CaptureController();
     const view = new ViewMap(1280, 720, 1280, 720, 1.0, 0, 0);
     const engine = new GestureEngine();
 
     const bothPinch = engine.evaluate({
-      Left: makeLHand("Left", 0.25, 0.3, 0.03),
-      Right: makeLHand("Right", 0.75, 0.7, 0.03),
+      Left: makeLHand("Left", 0.25, 0.5, 0.03),
+      Right: makeLHand("Right", 0.75, 0.5, 0.03),
     });
 
-    ctrl.update(bothPinch, view, 0.2, true);
+    ctrl.update(bothPinch, view, 0.15, true);
     expect(ctrl.state.phase).toBe("activating");
 
+    // Holding pinch enters "opening" and waits for hands to open before showing frame
     ctrl.update(bothPinch, view, ACTIVATION_HOLD_S, true);
-    expect(ctrl.state.phase).toBe("adjusting");
+    expect(ctrl.state.phase).toBe("opening");
+    expect(ctrl.state.rect).toBeNull();
 
-    const bothL = engine.evaluate({
-      Left: makeLHand("Left", 0.25, 0.3, 0.2),
-      Right: makeLHand("Right", 0.75, 0.7, 0.2),
+    // Opening both hands shows the frame immediately
+    const bothOpen = engine.evaluate({
+      Left: makeLHand("Left", 0.25, 0.5, 0.2),
+      Right: makeLHand("Right", 0.75, 0.5, 0.2),
     });
-    ctrl.update(bothL, view, 0.1, true);
+    ctrl.update(bothOpen, view, 0.05, true);
+    expect(ctrl.state.phase).toBe("adjusting");
     expect(ctrl.state.rect).not.toBeNull();
 
+    // Settle adjusting for > 0.15s and adjust distance
+    ctrl.update(bothOpen, view, 0.2, true);
+
+    // Pinch again to lock and capture
     const snapPinch = engine.evaluate({
-      Left: makeLHand("Left", 0.25, 0.3, 0.03),
-      Right: makeLHand("Right", 0.75, 0.7, 0.03),
+      Left: makeLHand("Left", 0.25, 0.5, 0.03),
+      Right: makeLHand("Right", 0.75, 0.5, 0.03),
     });
     ctrl.update(snapPinch, view, SNAP_HOLD_S + 0.05, true);
     expect(ctrl.state.phase).toBe("countdown");
@@ -156,6 +164,13 @@ describe("CaptureController", () => {
 
     ctrl.update(snapPinch, view, FLASH_S + 0.05, true);
     expect(ctrl.state.phase).toBe("preview");
+  });
+
+  it("scales frame height proportionally when hands adjust distance side-by-side", () => {
+    const narrow = frameRectFromHands(500, 360, 780, 360, 1280, 720);
+    const wide = frameRectFromHands(240, 360, 1040, 360, 1280, 720);
+    expect(wide[2]).toBeGreaterThan(narrow[2]);
+    expect(wide[3]).toBeGreaterThan(narrow[3]);
   });
 
   it("clamps viewfinder rectangle inside screen bounds with minimum size", () => {

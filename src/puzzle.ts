@@ -70,8 +70,8 @@ export function createPuzzle(
   const imgH = imageCanvas.height;
 
   const marginX = Math.trunc(screenW * 0.08);
-  const marginTop = Math.trunc(screenH * 0.16);
-  const marginBottom = Math.trunc(screenH * 0.28);
+  const marginTop = Math.max(132, Math.trunc(screenH * 0.19));
+  const marginBottom = Math.trunc(screenH * 0.27);
   const maxW = Math.max(cols * 24, screenW - marginX * 2);
   const maxH = Math.max(rows * 24, screenH - marginTop - marginBottom);
 
