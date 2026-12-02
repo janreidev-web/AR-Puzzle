@@ -49,17 +49,24 @@ export class ViewMap {
   }
 }
 
+type VideoWithRVFC = HTMLVideoElement & {
+  requestVideoFrameCallback?: (callback: () => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
 export class Camera {
   camW = 640;
   camH = 480;
-  private video: HTMLVideoElement | null = null;
+  private video: VideoWithRVFC | null = null;
   private stream: MediaStream | null = null;
   private mirrorCanvas: HTMLCanvasElement;
   private mirrorCtx: CanvasRenderingContext2D;
   private trackCanvas: HTMLCanvasElement;
   private trackCtx: CanvasRenderingContext2D;
-  private lastVideoTime = -1;
   private hasFrame = false;
+  private pendingVideoFrame = false;
+  private rvfcHandle: number | null = null;
+  private lastDrawMs = 0;
 
   constructor() {
     this.mirrorCanvas = document.createElement("canvas");
@@ -85,6 +92,8 @@ export class Camera {
       };
     }
 
+    this.close();
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -96,24 +105,40 @@ export class Camera {
         audio: false,
       });
       this.stream = stream;
-      const video = document.createElement("video");
+
+      const video = document.createElement("video") as VideoWithRVFC;
       video.playsInline = true;
       video.muted = true;
       video.autoplay = true;
+      // Keep attached in the DOM with tiny non-zero opacity so browsers never throttle decoding.
+      video.style.position = "fixed";
+      video.style.left = "0";
+      video.style.top = "0";
+      video.style.width = "2px";
+      video.style.height = "2px";
+      video.style.opacity = "0.001";
+      video.style.pointerEvents = "none";
+      video.style.zIndex = "-1";
+      document.body.appendChild(video);
+
       video.srcObject = stream;
       await video.play();
 
       await new Promise<void>((resolve) => {
-        if (video.videoWidth > 0 && video.videoHeight > 0) {
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
           resolve();
           return;
         }
-        const onMeta = () => {
-          video.removeEventListener("loadedmetadata", onMeta);
-          resolve();
+        const onReady = () => {
+          if (video.videoWidth > 0 && video.videoHeight > 0) {
+            video.removeEventListener("loadeddata", onReady);
+            video.removeEventListener("loadedmetadata", onReady);
+            resolve();
+          }
         };
-        video.addEventListener("loadedmetadata", onMeta);
-        setTimeout(resolve, 1500);
+        video.addEventListener("loadeddata", onReady);
+        video.addEventListener("loadedmetadata", onReady);
+        setTimeout(resolve, 2000);
       });
 
       this.video = video;
@@ -121,12 +146,33 @@ export class Camera {
       this.camH = video.videoHeight || 720;
       this.mirrorCanvas.width = this.camW;
       this.mirrorCanvas.height = this.camH;
-      this.lastVideoTime = -1;
+      this.syncTrackCanvasSize();
       this.hasFrame = false;
+      this.pendingVideoFrame = true;
+      this.lastDrawMs = 0;
+
+      if (typeof video.requestVideoFrameCallback === "function") {
+        const scheduleFrame = () => {
+          if (this.video !== video) return;
+          this.pendingVideoFrame = true;
+          this.rvfcHandle = video.requestVideoFrameCallback?.(scheduleFrame) ?? null;
+        };
+        this.rvfcHandle = video.requestVideoFrameCallback(scheduleFrame);
+      }
+
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return { ok: false, error: msg };
+    }
+  }
+
+  private syncTrackCanvasSize(): void {
+    const tw = TRACK_SIZE[0];
+    const th = Math.max(240, Math.round((tw * this.camH) / Math.max(1, this.camW)));
+    if (this.trackCanvas.width !== tw || this.trackCanvas.height !== th) {
+      this.trackCanvas.width = tw;
+      this.trackCanvas.height = th;
     }
   }
 
@@ -142,11 +188,16 @@ export class Camera {
       this.camH = video.videoHeight;
       this.mirrorCanvas.width = this.camW;
       this.mirrorCanvas.height = this.camH;
+      this.syncTrackCanvasSize();
     }
 
-    const isNewFrame = video.currentTime !== this.lastVideoTime || !this.hasFrame;
+    const now = performance.now();
+    const timerElapsed = now - this.lastDrawMs >= 33;
+    const isNewFrame = !this.hasFrame || this.pendingVideoFrame || timerElapsed;
+
     if (isNewFrame) {
-      this.lastVideoTime = video.currentTime;
+      this.pendingVideoFrame = false;
+      this.lastDrawMs = now;
       this.hasFrame = true;
       const ctx = this.mirrorCtx;
       ctx.save();
@@ -160,12 +211,13 @@ export class Camera {
   }
 
   trackingImage(mirroredFrame: HTMLCanvasElement): HTMLCanvasElement {
+    this.syncTrackCanvasSize();
     this.trackCtx.drawImage(
       mirroredFrame,
       0,
       0,
-      TRACK_SIZE[0],
-      TRACK_SIZE[1]
+      this.trackCanvas.width,
+      this.trackCanvas.height
     );
     return this.trackCanvas;
   }
@@ -181,8 +233,13 @@ export class Camera {
 
   close(): void {
     if (this.video) {
+      if (this.rvfcHandle !== null && typeof this.video.cancelVideoFrameCallback === "function") {
+        this.video.cancelVideoFrameCallback(this.rvfcHandle);
+      }
+      this.rvfcHandle = null;
       this.video.pause();
       this.video.srcObject = null;
+      this.video.remove();
       this.video = null;
     }
     if (this.stream) {
@@ -192,5 +249,6 @@ export class Camera {
       this.stream = null;
     }
     this.hasFrame = false;
+    this.pendingVideoFrame = false;
   }
 }

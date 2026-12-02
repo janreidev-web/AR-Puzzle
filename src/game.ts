@@ -129,10 +129,14 @@ export class Game {
   start(): void {
     this.lastTimeMs = performance.now();
     const loop = (now: number) => {
+      this.rafId = requestAnimationFrame(loop);
       const dt = Math.min(0.05, Math.max(0, (now - this.lastTimeMs) / 1000));
       this.lastTimeMs = now;
-      this.step(dt);
-      this.rafId = requestAnimationFrame(loop);
+      try {
+        this.step(dt);
+      } catch (err) {
+        console.error("[Game] Frame error:", err);
+      }
     };
     this.rafId = requestAnimationFrame(loop);
     void this.initHardware();
@@ -735,12 +739,32 @@ export class Game {
     this.confetti.draw(ctx);
 
     if (this.scene !== "no_camera" && this.scene !== "loading" && this.view) {
+      if (this.scene === "menu") {
+        drawLandmarks(ctx, this.view, this.currentHands);
+      }
       drawHandCursors(ctx, this.view, this.currentGestures);
       const leftOk = Boolean(this.currentHands.Left && this.currentHands.Left.visible);
       const rightOk = Boolean(this.currentHands.Right && this.currentHands.Right.visible);
-      if (this.scene === "capture" || this.scene === "play" || this.scene === "preview") {
-        drawStatusPills(ctx, this.w, leftOk, rightOk, this.scene === "play" ? 86 : 24);
+      if (
+        this.scene === "menu" ||
+        this.scene === "capture" ||
+        this.scene === "play" ||
+        this.scene === "preview"
+      ) {
+        drawStatusPills(
+          ctx,
+          this.w,
+          leftOk,
+          rightOk,
+          this.scene === "play" ? 86 : this.scene === "menu" ? 12 : 24
+        );
       }
+    }
+
+    if (this.tracker?.statusMessage) {
+      const msgW = Math.min(480, this.w - 48);
+      roundRect(ctx, { x: Math.trunc(this.w / 2 - msgW / 2), y: this.h - 44, w: msgW, h: 32 }, CREAM, 16, 0, 0.9);
+      drawText(ctx, "small", this.tracker.statusMessage, [this.w / 2, this.h - 28], INK, true);
     }
 
     for (const b of this.sceneButtons()) {

@@ -23,15 +23,6 @@
       ]
     },
     {
-      "source": "/wasm/(.*\\.wasm)",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/wasm"
-        }
-      ]
-    },
-    {
       "source": "/models/(.*)",
       "headers": [
         {
@@ -43,12 +34,6 @@
           "value": "application/octet-stream"
         }
       ]
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/((?!assets/|wasm/|models/|favicon\\.svg).*)",
-      "destination": "/index.html"
     }
   ]
 }
