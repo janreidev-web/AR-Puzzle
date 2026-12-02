@@ -16,6 +16,7 @@ export interface Piece {
   grabbedBy: string | null;
   locked: boolean;
   hover: boolean;
+  hoverHold: number;
   shake: number;
   grabDx: number;
   grabDy: number;
@@ -153,6 +154,7 @@ export function createPuzzle(
       grabbedBy: null,
       locked: false,
       hover: false,
+      hoverHold: 0,
       shake: 0,
       grabDx: 0,
       grabDy: 0,

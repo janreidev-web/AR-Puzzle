@@ -968,7 +968,7 @@ export class Game {
       drawText(
         ctx,
         "small",
-        "Pinch or drag pieces onto matching squares",
+        "Hover 2s or pinch to grab a piece, then move it to its matching square",
         [24, this.h - 28],
         CREAM
       );

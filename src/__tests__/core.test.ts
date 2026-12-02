@@ -201,6 +201,7 @@ describe("PuzzleInteraction", () => {
           grabbedBy: null,
           locked: false,
           hover: false,
+          hoverHold: 0,
           shake: 0,
           grabDx: 0,
           grabDy: 0,
@@ -219,6 +220,7 @@ describe("PuzzleInteraction", () => {
           grabbedBy: null,
           locked: false,
           hover: false,
+          hoverHold: 0,
           shake: 0,
           grabDx: 0,
           grabDy: 0,
@@ -301,6 +303,87 @@ describe("PuzzleInteraction", () => {
     interact.handlePointerMove(puzzle, 250, 150);
     const pDrop = interact.handlePointerUp(puzzle, true);
     expect(pDrop.drop).toBe("lock");
+    expect(puzzleComplete(puzzle)).toBe(true);
+  });
+
+  it("grabs a piece after hovering for 2 seconds, moves it, and places it on the matching slot", () => {
+    const view = new ViewMap(1000, 1000, 1000, 1000, 1.0, 0, 0);
+    const puzzle: Puzzle = {
+      rows: 1,
+      cols: 1,
+      source: {} as HTMLCanvasElement,
+      boardX: 100,
+      boardY: 100,
+      boardW: 100,
+      boardH: 100,
+      pieceW: 100,
+      pieceH: 100,
+      placed: 0,
+      incorrect: 0,
+      firstTries: 0,
+      attemptsOnPiece: {},
+      pieces: [
+        {
+          index: 0,
+          row: 0,
+          col: 0,
+          image: {} as HTMLCanvasElement,
+          x: 100,
+          y: 500,
+          w: 100,
+          h: 100,
+          slotX: 100,
+          slotY: 100,
+          grabbedBy: null,
+          locked: false,
+          hover: false,
+          hoverHold: 0,
+          shake: 0,
+          grabDx: 0,
+          grabDy: 0,
+        },
+      ],
+    };
+
+    const interact = new PuzzleInteraction();
+    const hoverAt = (nx: number, ny: number): Partial<Record<HandLabel, HandGestures>> => ({
+      Right: {
+        label: "Right",
+        pinch: false,
+        pinchStrength: 0,
+        lShape: false,
+        lCorner: null,
+        indexTip: [nx, ny],
+        pinchPoint: [nx, ny],
+        pinchJustOn: false,
+        pinchJustOff: false,
+      },
+    });
+
+    // Hover for 1.0s -> not grabbed yet, progress is ~0.5
+    const ev1 = interact.update(puzzle, hoverAt(0.15, 0.55), view, true, 1.0);
+    expect(ev1.grab_Right).toBeUndefined();
+    expect(puzzle.pieces[0].hover).toBe(true);
+    expect(puzzle.pieces[0].hoverHold).toBeCloseTo(0.5, 2);
+    expect(puzzle.pieces[0].grabbedBy).toBeNull();
+
+    // Hover another 1.05s (total 2.05s >= 2.0s) -> automatically grabbed!
+    const ev2 = interact.update(puzzle, hoverAt(0.15, 0.55), view, true, 1.05);
+    expect(ev2.grab_Right).toBe("grab");
+    expect(puzzle.pieces[0].grabbedBy).toBe("Right");
+
+    // Move halfway toward slot -> piece moves with finger, stays grabbed
+    const ev3 = interact.update(puzzle, hoverAt(0.15, 0.35), view, true, 0.05);
+    expect(puzzle.pieces[0].y).toBeCloseTo(300, 1);
+    expect(puzzle.pieces[0].locked).toBe(false);
+    expect(ev3.drop).toBeUndefined();
+
+    // Move onto matching slot (150, 150) -> placed and locked automatically
+    const ev4 = interact.update(puzzle, hoverAt(0.15, 0.15), view, true, 0.05);
+    expect(ev4.drop).toBe("lock");
+    expect(puzzle.pieces[0].locked).toBe(true);
+    expect(puzzle.pieces[0].x).toBe(100);
+    expect(puzzle.pieces[0].y).toBe(100);
     expect(puzzleComplete(puzzle)).toBe(true);
   });
 });

@@ -395,6 +395,37 @@ export function drawPuzzle(
         : WHITE;
     const width = piece.hover || piece.grabbedBy ? 5 : piece.locked ? 4 : 2;
     roundRect(ctx, { x: dx, y: dy, w: piece.w, h: piece.h }, border, 6, width);
+
+    if (piece.hoverHold > 0 && !piece.locked && !piece.grabbedBy) {
+      const cx = dx + piece.w / 2;
+      const cy = dy + piece.h / 2;
+      const r = Math.max(10, Math.min(24, Math.min(piece.w, piece.h) * 0.32));
+      ctx.save();
+      ctx.fillStyle = "rgba(42, 54, 92, 0.55)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = PEACH;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        cy,
+        r,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.min(1, piece.hoverHold) * Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 

@@ -83,6 +83,7 @@ export const MIN_FRAME_PX = 160;
 // Puzzle
 export const SNAP_FRAC = 0.38;
 export const HOVER_PAD = 8;
+export const HOVER_GRAB_S = 2.0;
 
 export const TARGET_FPS = 30;
 export const TRACK_SIZE: [number, number] = [640, 480];
