@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ViewMap } from "../camera";
 import { CaptureController, clampRect } from "../capture";
 import { ACTIVATION_HOLD_S, COUNTDOWN_S, FLASH_S, SNAP_HOLD_S } from "../config";
@@ -12,7 +12,7 @@ import {
   bothPinching,
 } from "../gestures";
 import { PuzzleInteraction } from "../interaction";
-import { Puzzle, puzzleComplete } from "../puzzle";
+import { Puzzle, createPuzzle, puzzleComplete, puzzleTotal } from "../puzzle";
 import { loadScores, loadSettings, recordResult, saveSettings } from "../storage";
 import { formatTime, hitButton } from "../ui";
 
@@ -319,11 +319,42 @@ describe("Storage and UI helpers", () => {
 
     expect(formatTime(0)).toBe("00:00");
     expect(formatTime(75)).toBe("01:15");
-    const hit = hitButton(
-      [{ id: "play", label: "Play", rect: { x: 10, y: 20, w: 100, h: 50 }, color: "#fff", hold: 0, hover: false }],
-      50,
-      40
-    );
-    expect(hit?.id).toBe("play");
+    const btns = [
+      { id: "play", label: "Play", rect: { x: 10, y: 20, w: 100, h: 50 }, color: "#fff", hold: 0, hover: false },
+    ];
+    expect(hitButton(btns, 50, 40)?.id).toBe("play");
+    expect(hitButton(btns, 2, 20, 12)?.id).toBe("play");
+  });
+
+  it("createPuzzle builds aligned board and non-empty tray pieces", () => {
+    const fakeCtx = {
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: "low",
+      drawImage: vi.fn(),
+    };
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => fakeCtx,
+      }),
+    });
+
+    const inputImg = { width: 640, height: 480 } as HTMLCanvasElement;
+    const puzzle = createPuzzle(inputImg, "Easy", 1280, 720);
+    expect(puzzle.rows).toBe(3);
+    expect(puzzle.cols).toBe(3);
+    expect(puzzleTotal(puzzle)).toBe(9);
+    expect(puzzle.pieces).toHaveLength(9);
+    expect(puzzle.boardW % puzzle.cols).toBe(0);
+    expect(puzzle.boardH % puzzle.rows).toBe(0);
+    for (const piece of puzzle.pieces) {
+      expect(piece.w).toBeGreaterThanOrEqual(24);
+      expect(piece.h).toBeGreaterThanOrEqual(24);
+      expect(piece.x).toBeGreaterThanOrEqual(14);
+      expect(piece.y).toBeGreaterThan(puzzle.boardY);
+    }
+
+    vi.unstubAllGlobals();
   });
 });

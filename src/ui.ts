@@ -89,13 +89,18 @@ export function drawText(
   ctx.restore();
 }
 
-export function hitButton(buttons: GButton[], x: number, y: number): GButton | null {
+export function hitButton(
+  buttons: GButton[],
+  x: number,
+  y: number,
+  pad = 0
+): GButton | null {
   for (const b of buttons) {
     if (
-      x >= b.rect.x &&
-      x <= b.rect.x + b.rect.w &&
-      y >= b.rect.y &&
-      y <= b.rect.y + b.rect.h
+      x >= b.rect.x - pad &&
+      x <= b.rect.x + b.rect.w + pad &&
+      y >= b.rect.y - pad &&
+      y <= b.rect.y + b.rect.h + pad
     ) {
       return b;
     }

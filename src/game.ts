@@ -212,6 +212,9 @@ export class Game {
           if (this.scene !== "menu" && this.scene !== "loading" && this.scene !== "no_camera") {
             this.goMenu();
           }
+        } else if ((e.key === "Enter" || e.key === " ") && this.scene === "preview") {
+          e.preventDefault();
+          this.onButton("confirm", true);
         } else if (e.key === "F11" || (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey)) {
           if (e.key === "F11") e.preventDefault();
           void this.toggleFullscreen();
@@ -381,6 +384,9 @@ export class Game {
         this.doSnap();
       }
       if (st.phase === "preview") {
+        if (!this.captured) {
+          this.doSnap();
+        }
         this.scene = "preview";
       }
     } else if (this.scene === "play" && this.puzzle) {
@@ -410,8 +416,8 @@ export class Game {
 
   private doSnap(): void {
     const st = this.capture.state;
-    const rect = st.lockedRect ?? st.rect;
-    if (!rect || !this.cleanFrame || !this.view) return;
+    const rect = st.lockedRect ?? st.rect ?? [0, 0, this.w, this.h];
+    if (!this.cleanFrame || !this.view) return;
     const crop = cropClean(this.cleanFrame, rect, this.view);
     if (!crop) return;
     this.captured = crop;
@@ -484,40 +490,39 @@ export class Game {
     }
     if (buttons.length === 0 || this.buttonCd > 0) return;
 
-    const pts: [number, number][] = [];
-    let pinching = false;
+    for (const b of buttons) {
+      this.btnHover[b.id] = false;
+    }
+
+    const pinchingIds = new Set<string>();
     if (this.view) {
       for (const label of ["Left", "Right"] as const) {
         const g = gestures[label];
         if (!g) continue;
+        const handPts: [number, number][] = [];
         if (g.indexTip) {
-          pts.push(this.view.normToDisplay(g.indexTip[0], g.indexTip[1]));
+          handPts.push(this.view.normToDisplay(g.indexTip[0], g.indexTip[1]));
         }
-        if (g.pinch) {
-          pinching = true;
-          if (g.pinchPoint) {
-            pts.push(this.view.normToDisplay(g.pinchPoint[0], g.pinchPoint[1]));
+        if (g.pinchPoint) {
+          handPts.push(this.view.normToDisplay(g.pinchPoint[0], g.pinchPoint[1]));
+        }
+        // Use a forgiving hit pad while pinching so fingertip curl doesn't slip off the button.
+        const pad = g.pinch ? 14 : 4;
+        for (const [x, y] of handPts) {
+          const hit = hitButton(buttons, x, y, pad);
+          if (hit) {
+            this.btnHover[hit.id] = true;
+            if (g.pinch) {
+              pinchingIds.add(hit.id);
+            }
+            break;
           }
         }
       }
     }
 
     for (const b of buttons) {
-      this.btnHover[b.id] = false;
-    }
-
-    let hovered: GButton | null = null;
-    for (const [x, y] of pts) {
-      const hit = hitButton(buttons, x, y);
-      if (hit) {
-        this.btnHover[hit.id] = true;
-        hovered = hit;
-        break;
-      }
-    }
-
-    for (const b of buttons) {
-      if (hovered && b.id === hovered.id && pinching) {
+      if (pinchingIds.has(b.id)) {
         this.btnHold[b.id] = (this.btnHold[b.id] ?? 0) + dt / BUTTON_HOLD_S;
         if (this.btnHold[b.id] >= 1.0) {
           this.btnHold[b.id] = 0.0;
@@ -575,8 +580,9 @@ export class Game {
       this.audio.sync(this.settings);
       saveSettings(this.settings);
     } else if (bid === "confirm") {
-      if (this.captured) {
-        this.startPuzzle(this.captured);
+      const img = this.captured ?? this.cleanFrame;
+      if (img) {
+        this.startPuzzle(img);
       }
     } else if (bid === "retake") {
       this.startCapture();
@@ -907,22 +913,34 @@ export class Game {
   }
 
   private drawPreview(ctx: CanvasRenderingContext2D): void {
+    const pillBannerH = 92;
+    drawText(ctx, "h", "Keep this picture?", [this.w / 2, pillBannerH], WHITE, true);
+    drawText(
+      ctx,
+      "small",
+      "Pinch or click \"Let's Puzzle!\" to start",
+      [this.w / 2, pillBannerH + 34],
+      CREAM,
+      true
+    );
+
     if (this.captured) {
-      const maxW = this.w * 0.7;
-      const maxH = this.h * 0.55;
+      const topY = pillBannerH + 56;
+      const bottomY = this.h - 152;
+      const maxW = this.w * 0.72;
+      const maxH = Math.max(120, bottomY - topY);
       const iw = this.captured.width;
       const ih = this.captured.height;
       const scale = Math.min(maxW / iw, maxH / ih);
       const dw = Math.trunc(iw * scale);
       const dh = Math.trunc(ih * scale);
       const rx = Math.trunc(this.w / 2 - dw / 2);
-      const ry = Math.trunc(this.h * 0.42 - dh / 2);
+      const ry = Math.trunc(topY + (maxH - dh) / 2);
       const frameBox: RectBox = { x: rx - 12, y: ry - 12, w: dw + 24, h: dh + 24 };
       shadowRect(ctx, frameBox, 20);
       roundRect(ctx, frameBox, CREAM, 20);
       ctx.drawImage(this.captured, rx, ry, dw, dh);
     }
-    drawText(ctx, "h", "Keep this picture?", [this.w / 2, 48], WHITE, true);
   }
 
   private drawPlay(ctx: CanvasRenderingContext2D): void {
@@ -945,6 +963,15 @@ export class Game {
       const exp = EXPECTED_SECONDS[this.settings.difficulty] ?? 120;
       const remain = Math.max(0, exp - this.elapsed);
       drawText(ctx, "small", `Goal ${formatTime(remain)}`, [Math.max(progX + progW + 170, this.w - 175), 34], INK);
+    }
+    if (this.puzzle.placed === 0) {
+      drawText(
+        ctx,
+        "small",
+        "Pinch or drag pieces onto matching squares",
+        [24, this.h - 28],
+        CREAM
+      );
     }
   }
 
